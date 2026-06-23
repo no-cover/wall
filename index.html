@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1,shrink-to-fit=no"/>
+	<title>Wall</title>
+	<style>
+		* {
+			box-sizing: border-box;
+			margin : 0;
+			padding : 0;
+			text-shadow: 0 1px 0 rgba(0, 0, 0, .5);
+			font: normal 12px Arial;
+		}
+
+		html, body {
+			height: 100%;
+			margin: 0;
+			padding: 0;
+			background-color: #2C2B2C;
+			overflow: hidden;
+			text-shadow: 0 1px 0 rgba(0, 0, 0, .5);
+		}
+
+		body {
+			display: flex;
+			flex-direction: column;
+			justify-content: flex-start;
+			align-items: center;
+			}
+
+		h1 { 
+			font-size: 24px; 
+			margin-bottom : 14px; 
+		}
+
+		#wrapper {
+			position: relative;
+			width: 100%;
+			height: 100%;
+			margin: 0 auto;
+			padding: 0;
+			overflow: hidden;
+		}
+
+		#loading{
+			position: absolute;
+			top: 40%;
+			text-align: center;
+			width: 100%;
+			padding: 15px;
+			text-shadow: 0 1px 0 rgba(0, 0, 0, .5);
+			color: #fafaff;
+		}
+
+		.spinner {
+			width: 50px;
+			height: 50px;
+			border: solid 5px #fafaff;
+			margin: 50px auto;
+			animation: rotateplane 1.2s infinite ease-in-out;
+		}
+
+		@keyframes animate-message {
+			from {
+				background-position: 0 0;
+			}
+			to {
+				background-position: -80px 0;
+			}
+		}
+
+		@keyframes rotateplane {
+			0% { transform: perspective(120px) }
+			50% { transform: perspective(120px) rotateY(180deg) }
+			100% { transform: perspective(120px) rotateY(180deg)  rotateX(180deg) }
+		}
+
+		#version {
+			position: absolute;
+			margin: 0;
+			padding: 0;
+			bottom: 10px;
+			left: 10px;
+			color: #fafafa;
+			font-weight: bold;  
+		}
+
+		h1 { 
+			font-size: 30px; 
+			font-weight: bold; 
+			margin-top: 25px;
+			color: #fafaff; 
+		}
+
+		#root { 
+			width: 100%; 
+			height: 100%; 
+			display: flex; 
+			justify-content: center; 
+			align-items: center; 
+		}
+
+		.slide-container {
+			position: relative;
+			max-width: 100%;
+			max-height: 100%;
+			margin: 0 auto;
+			background: black;
+		}
+
+		.slide-container.r-16-9 {
+			aspect-ratio: 16 / 9;
+		}
+
+		.slide-container img {
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+		}
+
+		.pillarbox {
+			position: absolute;
+			background: black;
+		}
+
+		.settings-main {
+			position: absolute;
+			display: flex;
+			width: 100%;
+			height: 87%;
+			background-color: transparent;
+		}
+
+		header {
+			background-color: #252525;
+		}
+
+		.info {
+			width: 100%;
+			background-color: white;
+		}
+
+		.info-panel {
+			font-size: 20px;
+			background-color: white;
+			color: black;
+			margin: 15px;
+			display: flex;
+		}
+
+		.info-panel__text,
+		h3 { 
+			font-size: 24px; 
+			margin-bottom : 5px; 
+		}
+
+		.sidebar {
+			width: 220px;
+			left: 20px;
+			bottom: 0;
+			background: #252525;
+		}
+
+		.sidebar div {
+			display: block;
+			padding: 10px 30px;
+			color: #bbb;
+			font-size: 32px;
+		}
+
+		.sidebar .focused {
+			border-style: solid;
+			border-width: 5px;
+			background-color: #fff;
+			color: black;
+		}
+
+		.settings_button {
+			display: flex;
+		}
+
+		.settings_button button {
+			width: 200px;
+			height: 50px;
+			margin: 10px;
+			border-style: Solid;
+			color: #9999;
+			border-color: #8888;
+			font-size: 20px;
+			background-color: white;
+			border-width: 5px;
+		}
+
+		.settings_button .focused {
+			border-style: solid;
+			border-width: 5px;
+			border-color: blue;
+		}
+
+		.settings_button .selected {
+			border-style: solid;
+			border-width: 5px;
+			background-color: gray;
+			color: black;
+		}
+
+		#info {
+			position: absolute;
+
+			right: 20px;
+			bottom: 20px;
+
+			padding: 10px 20px;
+
+			background: white;
+			border: 5px solid blue;
+
+			color: black;
+			font-size: 20px;
+
+			display: none;
+		}
+	</style>
+	<script type="text/javascript">
+		//init
+		var ZIP_URL = localStorage.getItem('playout_url');
+
+		var currentKeyHandler = null;
+
+		var isSidebarFocused = true;
+		var sidebarFocusIdx = 1;
+
+		var settingsItemIdx = 0;
+
+		var speedNaviFocusIdx = 2;
+		var speedSelectedIdx   = 2;
+
+		var ratioNaviFocusIdx = 0;
+		var ratioSelectedIdx  = 0;
+
+		var speedOptions = ["0", "5", "10", "15"];
+		var ratioOptions = ["16:9"];
+
+		var slideFiles = [];
+		var slideIndex = 0;
+		var slideTimer = null;
+
+		function setDef() {
+			if (!localStorage.getItem('timer')) {
+				localStorage.setItem('timer', "10");
+			}
+
+			if (!localStorage.getItem('ratio')) {
+				localStorage.setItem('ratio', "16:9");
+			}
+		}
+
+		// download
+		function download(url, callback) {
+			tizen.filesystem.resolve('downloads', function(dir) {
+
+				dir.createDirectory('tmp');
+
+				var request = new tizen.DownloadRequest(url, 'downloads/tmp');
+
+				var listener = {
+					oncompleted: function(id, path) { 
+						console.log("[Notice] Download success");
+						callback(null, path);
+					},
+					onfailed: function(id, err) { 
+						callback(new Error(err.name)); 
+					}
+				};
+
+				tizen.download.start(request, listener);
+
+			}, function(err) { 
+				callback(err);
+			});
+		}
+
+
+		function ask(callback) {
+			setTimeout(function() {
+
+				var url = localStorage.getItem('playout_url');
+
+				if (url) {
+					callback(null, url);
+					return;
+				}
+
+				var input = prompt("Enter URL to download content from", '');
+
+				if (!input) {
+
+					setTimeout(function() {
+						ask(callback);
+					}, 500);
+
+					return;
+				}
+				input = input.replace(/&amp;/g, '&');
+
+				localStorage.setItem('playout_url', input);
+
+				callback(null, input);
+
+			}, 100);
+		}
+
+		function drop(path, callback) {
+			tizen.filesystem.resolve('downloads', function(dir) {
+
+				try {
+					dir.deleteDirectory(dir.fullPath + '/' + path, true, function() {
+						console.log("[Notice] Deleted success");
+						callback && callback();
+					}, function(err) {
+						console.log("[Notice] Delete failed:", err);
+						callback && callback();
+					});
+				} catch (e) {
+					console.log("[Notice] skip : ", e);
+					callback && callback();
+				}
+
+			}, function(err) {
+				callback && callback();
+			});
+		}
+
+		function unpack(path, callback) {
+			tizen.filesystem.resolve('downloads', function(dir) {
+
+				dir.createDirectory('extracted');
+
+				tizen.archive.open(path, "rw", function(archive) {
+
+					archive.extractAll("downloads/extracted", function() {
+						console.log("[Notice] Unpacked success");
+						callback && callback();
+					}, function(err) {
+						callback(err);
+					});
+
+				}, function(err) {
+					callback(err);
+				});
+
+			}, function(err) {
+				callback(err);
+			});
+		}
+		
+		function onLoad() {
+			if (window.tizen === undefined) {
+				document.body.innerHTML = `<h1 style='color: #fafafa; text-align:center; margin-top:100px;'>TIZEN API is not supported on this device</h1>`;
+				return;
+			}
+
+			// loading
+			var root = document.querySelector('#root');
+			root.innerHTML = `
+				<div id="wrapper">
+					<div id="loading">
+						<h1>LOADING</h1>
+						<div class="spinner"></div>
+					</div>
+					<p id="version">v1.0.0</p>
+				</div>
+			`;
+
+			setDef();
+			startFlow();
+		}
+
+		function readImg(callback){
+			tizen.filesystem.resolve('downloads/extracted', function(dir){
+				dir.listFiles(function(files){
+					var arr = files
+						.filter(f => f.isFile && /\.(jpg|jpeg|png|gif|webp)$/i.test(f.name))
+						.map(f => f.name);
+
+					localStorage.setItem('wall', JSON.stringify(arr));
+					callback && callback(null, arr);
+				}, callback);
+			}, callback);
+		}
+
+		function showInfo() {
+			var info = document.getElementById("info");
+			if (!info) return;
+
+			info.style.display = "block";
+
+			setTimeout(function() {
+				info.style.display = "none";
+			}, 15000);
+		}
+
+		function startSlide() {
+
+			if (slideTimer) {
+				clearInterval(slideTimer);
+				slideTimer = null;
+			}
+
+			slideFiles = JSON.parse(localStorage.getItem('wall'));
+			slideIndex = 0;
+
+			var interval = Number(localStorage.getItem('timer'));
+
+			var root = document.querySelector('#root');
+			root.innerHTML = `
+				<div id="slideContainer" class="slide-container">
+					<img id="wall" src="" alt="" onerror="style.display='none'" />
+
+					<div id="info">
+						Press INFO for Settings
+					</div>
+				</div>
+			`;
+
+			var savedRatio = localStorage.getItem('ratio');
+			applyAspectRatio(savedRatio);
+
+			showSlide();
+
+			setTimeout(showInfo, 500);
+
+			if (interval > 0) {
+				slideTimer = setInterval(nextSlide, interval * 1000);
+			}
+
+			currentKeyHandler = globalKeyHandler;
+		}
+
+		function showSlide() {
+			if (!slideFiles.length) return;
+
+			var imgEl = document.getElementById('wall');
+			var filename = slideFiles[slideIndex];
+
+			imgEl.src = 'file:///opt/usr/home/owner/content/Downloads/extracted/' + filename;
+		}
+
+		function nextSlide() {
+			slideIndex = (slideIndex + 1) % slideFiles.length;
+			showSlide();
+			resetSlideTimer();
+		}
+
+		function prevSlide() {
+			slideIndex = (slideIndex - 1 + slideFiles.length) % slideFiles.length;
+			showSlide();
+			resetSlideTimer();
+		}
+
+		function resetSlideTimer() {
+			if (slideTimer) {
+				clearInterval(slideTimer);
+			}
+			var interval = Number(localStorage.getItem('timer'));
+			if (interval > 0) {
+				slideTimer = setInterval(nextSlide, interval * 1000);
+			}
+		}
+
+		// main flow
+		function startFlow() {
+			drop('tmp', function() {
+
+				ask(function(err, url) {
+					if (err) {
+						alert("[Notice] Input error: " + err);
+						return;
+					}
+					download(url, function(err, path) {
+						if (err) {
+							alert("[Notice] Download error: " + err);
+							return;
+						}
+						drop('extracted', function() {
+
+							unpack(path, function(err) {
+								if (err) {
+									alert("[Notice] Unpack error: " + err);
+									return;
+								}
+								readImg(function() {
+									startSlide();
+								});
+							});
+						});
+					});
+				});
+			});
+		}
+
+		// selectors func
+		function updateSidebarFocus() {
+			document.querySelectorAll('#sidebar_nav div').forEach((el, i) => {
+				el.classList.toggle('focused', i === sidebarFocusIdx);
+			});
+		}
+
+		function getFocusedSettingsItemElement() {
+			switch (settingsItemIdx) {
+				case 0: return "settings-btn-input";
+				case 1: return `settings-btn-${speedOptions[speedNaviFocusIdx]}`;
+				case 2: return `settings-btn-${ratioOptions[ratioNaviFocusIdx]}`;
+				default: return "settings-btn-input";
+			}
+		}
+
+		function toggleContentFocus() {
+			var id = getFocusedSettingsItemElement();
+			var el = document.getElementById(id);
+			if (el) el.classList.toggle("focused");
+		}
+
+		function moveSettingsFocus(idx) { // h.move
+
+			var oldId = getFocusedSettingsItemElement();
+			var oldEl = document.getElementById(oldId);
+			if (oldEl) oldEl.classList.remove("focused");
+
+			if (idx < 0) {
+				isSidebarFocused = true;
+				updateSidebarFocus();
+				return;
+			}
+
+			switch (settingsItemIdx) {
+				case 1: // Speed
+					speedNaviFocusIdx = Math.max(0, Math.min(idx, speedOptions.length - 1));
+					break;
+
+				case 2: // Ratio
+					ratioNaviFocusIdx = Math.max(0, Math.min(idx, ratioOptions.length - 1));
+					break;
+			}
+
+			var newId = getFocusedSettingsItemElement();
+			var newEl = document.getElementById(newId);
+			if (newEl) newEl.classList.add("focused");
+		}
+
+		function moveVerticalFocus(newIdx) {
+			if (newIdx < 0 || newIdx > 2) return;
+
+			toggleContentFocus();
+
+			// s.selected
+			if (settingsItemIdx === 1) speedNaviFocusIdx = speedSelectedIdx;
+			if (settingsItemIdx === 2) ratioNaviFocusIdx = ratioSelectedIdx;
+
+			settingsItemIdx = newIdx;
+			toggleContentFocus();
+		}
+
+		function selectSettingsItem() {
+			if (settingsItemIdx === 0) { // URL
+				localStorage.removeItem('playout_url');
+				onLoad();
+
+			} else if (settingsItemIdx === 1) { // Speed
+
+				if (speedNaviFocusIdx !== speedSelectedIdx) {
+					document.getElementById(`settings-btn-${speedOptions[speedSelectedIdx]}`).classList.remove("selected");
+					speedSelectedIdx = speedNaviFocusIdx;
+					var newVal = speedOptions[speedSelectedIdx];
+					document.getElementById(`settings-btn-${newVal}`).classList.add("selected");
+					localStorage.setItem('timer', newVal);
+				}
+
+			} else if (settingsItemIdx === 2) { // Ratio
+
+				if (ratioNaviFocusIdx !== ratioSelectedIdx) {
+					document.getElementById(`settings-btn-${ratioOptions[ratioSelectedIdx]}`).classList.remove("selected");
+					ratioSelectedIdx = ratioNaviFocusIdx;
+					var newVal = ratioOptions[ratioSelectedIdx];
+					document.getElementById(`settings-btn-${newVal}`).classList.add("selected");
+					localStorage.setItem('ratio', newVal);
+					applyAspectRatio(newVal);
+				}
+			}
+		}
+
+		function applyAspectRatio() {
+			var container = document.getElementById('slideContainer');
+			if (!container) return;
+
+			container.className = "slide-container r-16-9";
+		}
+
+		// settingsKeyHandler
+		function settingsKeyHandler(keyCode) {
+			if (isSidebarFocused) {
+
+				switch (keyCode) {
+					case 38: // Up
+						sidebarFocusIdx = Math.max(0, sidebarFocusIdx - 1);
+						updateSidebarFocus();
+						break;
+
+					case 40: // Down
+						sidebarFocusIdx = Math.min(1, sidebarFocusIdx + 1);
+						updateSidebarFocus();
+						break;
+					case 39: // Right
+						isSidebarFocused = false;
+						updateSidebarFocus();
+						toggleContentFocus();
+						break;
+					case 13: // Enter
+						if (sidebarFocusIdx === 0) { // Exit tab
+							startSlide();
+						}
+						// Settings tab - skip
+						break;
+					case 10009: // Return
+						// skip
+						break;
+				}
+
+			} else { // settings
+				switch (keyCode) {
+					case 37: // Left
+						moveSettingsFocus(getCurrentHorizontalIdx() - 1);
+						break;
+					case 39: // Right
+						moveSettingsFocus(getCurrentHorizontalIdx() + 1);
+						break;
+					case 38: // Up
+						moveVerticalFocus(settingsItemIdx - 1);
+						break;
+					case 40: // Down
+						moveVerticalFocus(settingsItemIdx + 1);
+						break;
+					case 13: // Enter
+						selectSettingsItem();
+						break;
+					case 10009: // Return
+						// skip;
+						break;
+				}
+			}
+		}
+
+		function getCurrentHorizontalIdx() {
+			switch (settingsItemIdx) {
+				case 1: return speedNaviFocusIdx;
+				case 2: return ratioNaviFocusIdx;
+				default: return 0;
+			}
+		}
+
+		function showSettings() {
+			if (slideTimer) {
+				clearInterval(slideTimer);
+				slideTimer = null;
+			}
+
+			var savedTimer = Number(localStorage.getItem('timer'));
+			var savedRatio = localStorage.getItem('ratio');
+
+			speedSelectedIdx = speedOptions.indexOf(savedTimer.toString());
+			if (speedSelectedIdx === -1) speedSelectedIdx = 2;
+			speedNaviFocusIdx = speedSelectedIdx;
+
+			ratioSelectedIdx = ratioOptions.indexOf(savedRatio);
+			if (ratioSelectedIdx === -1) ratioSelectedIdx = 0;
+			ratioNaviFocusIdx = ratioSelectedIdx;
+
+			var root = document.querySelector('#root');
+			root.innerHTML = `
+				<header></header>
+				<div class="settings-main">
+					<nav id="sidebar_nav" class="sidebar">
+						<div id="menu-Exit" class="">Exit</div>
+						<div id="menu-Settings" class="focused">Settings</div>
+					</nav>
+					<section class="info">
+						<div class="info-panel">
+							<div id="info-panel_text">
+								<h3>Set new URL</h3>
+								<div class="settings_button" id="url_btn">
+									<button id="settings-btn-input">input</button>
+								</div>
+
+								<h3>Speed slides</h3>
+								<div class="settings_button" id="speed_btn">
+									<button id="settings-btn-0">0 sec</button>
+									<button id="settings-btn-5">5 sec</button>
+									<button id="settings-btn-10">10 sec</button>
+									<button id="settings-btn-15">15 sec</button>
+								</div>
+
+								<h3>Aspect ratio</h3>
+								<div class="settings_button" id="ratio_btn">
+									<button id="settings-btn-16:9">16:9</button>
+								</div>
+							</div>
+						</div>
+					</section>
+				</div>
+			`;
+
+			document.getElementById(`settings-btn-${speedOptions[speedSelectedIdx]}`).classList.add("selected");
+			document.getElementById(`settings-btn-${ratioOptions[ratioSelectedIdx]}`).classList.add("selected");
+
+			isSidebarFocused = true;
+			sidebarFocusIdx = 1;
+			updateSidebarFocus();
+
+			currentKeyHandler = settingsKeyHandler;
+		}
+
+		tizen.tvinputdevice.registerKey('Info');
+
+		// nav
+		function globalKeyHandler(event) {
+			switch (event.keyCode) {
+				case 457: // Info
+					showSettings();
+					currentKeyHandler = settingsKeyHandler;
+					break;
+				case 37: // Left
+					prevSlide();
+					break;
+				case 39: // Right
+					nextSlide(); 
+					break;
+				case 10009: // Return
+					tizen.application.getCurrentApplication().exit();
+					break;
+			}
+		}
+
+		document.addEventListener('keydown', function(event) {
+			if (currentKeyHandler && currentKeyHandler !== globalKeyHandler) {
+				currentKeyHandler(event.keyCode);
+				return;
+			}
+			globalKeyHandler(event);
+		});
+	</script>
+</head>
+<body onload="onLoad();">
+<div id="root"></div>
+</body>
+</html>
